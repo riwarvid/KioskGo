@@ -1,0 +1,16 @@
+version: 0.2
+
+env:
+  git-credential-helper: yes
+
+phases:
+  install:
+    runtime-versions:
+      golang: 1.26
+  pre_build:
+    commands:
+      - cd backend && go test ./... && cd ..
+      - python3 -m unittest discover -s scripts/tests
+  build:
+    commands:
+      - python3 scripts/codebuild_release.py

@@ -1,0 +1,65 @@
+name: kioskgo
+
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Skapa .env från .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ange POSTGRES_PASSWORD i .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Ange POSTGRES_DB i .env}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  api:
+    image: kioskgo-api:local
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:?Ange DOCKER_DATABASE_URL i .env}
+      HTTP_ADDR: 0.0.0.0:8080
+      AUTH_MODE: cognito
+      COGNITO_ISSUER: ${COGNITO_ISSUER:-}
+      COGNITO_CLIENT_ID: ${COGNITO_CLIENT_ID:-}
+      COGNITO_DOMAIN: ${COGNITO_DOMAIN:-}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 15s
+
+  migrate:
+    profiles: [tools]
+    image: kioskgo-api:local
+    build:
+      context: ./backend
+    entrypoint: ["/app/migrate"]
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:?Ange DOCKER_DATABASE_URL i .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  postgres_data:
